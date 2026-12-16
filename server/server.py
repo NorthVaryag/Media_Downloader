@@ -6,7 +6,7 @@ import yt_dlp
 from yandex_music import Client as YandexClient
 
 HOST, PORT = "127.0.0.1", 8765
-DEFAULT_DIR = Path.home() / "Downloads" / "NorrKald"
+DEFAULT_DIR = Path.home() / "Downloads" / "Media_Downloader"
 JOBS = {}
 SLOTS = threading.Semaphore(2)  # одновременных загрузок
 
