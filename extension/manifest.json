@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "NorrKald Media Downloader",
+  "version": "2.0",
+  "description": "Скачивание видео и аудио с YouTube, VK, TikTok, Rutube, Яндекс Музыки и других сайтов. Очередь, история, плейлисты.",
+  "permissions": ["storage", "contextMenus", "notifications", "activeTab", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "NorrKald Media Downloader" },
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*", "https://m.youtube.com/*",
+        "https://vk.com/*", "https://vkvideo.ru/*",
+        "https://www.tiktok.com/*", "https://rutube.ru/*",
+        "https://music.yandex.ru/*", "https://music.yandex.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

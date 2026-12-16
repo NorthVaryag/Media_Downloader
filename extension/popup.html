@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header>
+  <div class="brand"><img src="icons/icon48.png" alt=""><div class="logo">Norr<em>Kald</em><span>Media Downloader</span></div></div>
+  <div id="srv" class="srv"><i></i><span>проверка…</span></div>
+</header>
+<nav class="tabs">
+  <button data-tab="dl" class="on">Скачать</button>
+  <button data-tab="q">Очередь<b id="qn" hidden>0</b></button>
+  <button data-tab="h">История</button>
+  <button data-tab="s">Настройки</button>
+</nav>
+
+<main>
+<section id="tab-dl">
+  <label class="lbl">Ссылки <small>по одной в строке</small></label>
+  <textarea id="url" rows="2" placeholder="YouTube, VK, TikTok, Rutube…" spellcheck="false"></textarea>
+  <div class="row">
+    <button class="ghost" id="paste">Вставить</button>
+    <button class="ghost" id="thisTab">Текущая вкладка</button>
+  </div>
+  <div id="preview" class="preview" hidden></div>
+
+  <div class="seg" id="modeSeg"><button data-m="video">Видео</button><button data-m="audio">Аудио</button></div>
+  <div id="vopts" class="chips">
+    <button data-q="best">Лучшее</button><button data-q="1080">1080p</button><button data-q="720">720p</button>
+    <button data-q="480">480p</button><button data-q="360">360p</button>
+  </div>
+  <div id="aopts" class="chips" hidden>
+    <button data-a="mp3">MP3</button><button data-a="m4a">M4A</button><button data-a="opus">OPUS</button><button data-a="flac">FLAC</button>
+  </div>
+
+  <div class="toggles">
+    <label class="sw"><input type="checkbox" id="oPlaylist"><i></i>Плейлист целиком</label>
+    <label class="sw" id="subsWrap"><input type="checkbox" id="oSubs"><i></i>Субтитры (ru, en)</label>
+    <label class="sw"><input type="checkbox" id="oThumb"><i></i>Обложка и теги в файл</label>
+  </div>
+  <button id="go" class="primary">Скачать</button>
+  <div id="msg" class="msg"></div>
+</section>
+
+<section id="tab-q" hidden>
+  <div id="qlist"></div>
+  <div class="row">
+    <button class="ghost" id="clearDone">Очистить завершённые</button>
+    <button class="ghost" id="openDir">Открыть папку</button>
+  </div>
+</section>
+
+<section id="tab-h" hidden>
+  <input id="hq" type="text" placeholder="Поиск по истории…">
+  <div id="hlist"></div>
+  <div class="row"><button class="ghost" id="hclear">Очистить историю</button></div>
+</section>
+
+<section id="tab-s" hidden>
+  <label class="lbl">Порт сервера</label><input id="sPort" type="number" min="1024" max="65535">
+  <label class="lbl">Папка загрузок <small>пусто — Загрузки/NorrKald</small></label><input id="sFolder" type="text" placeholder="C:\Users\...\Videos">
+  <div class="two">
+    <div><label class="lbl">Режим</label><select id="sMode"><option value="video">Видео</option><option value="audio">Аудио</option></select></div>
+    <div><label class="lbl">Качество</label><select id="sQuality"><option value="best">Лучшее</option><option>1080</option><option>720</option><option>480</option><option>360</option></select></div>
+    <div><label class="lbl">Аудио</label><select id="sAfmt"><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option></select></div>
+  </div>
+  <div class="toggles">
+    <label class="sw"><input type="checkbox" id="sPage"><i></i>Кнопки на страницах сайтов</label>
+    <label class="sw"><input type="checkbox" id="sNotify"><i></i>Уведомления о завершении</label>
+    <label class="sw"><input type="checkbox" id="sSubs"><i></i>Субтитры по умолчанию</label>
+    <label class="sw"><input type="checkbox" id="sThumb"><i></i>Обложка и теги по умолчанию</label>
+  </div>
+  <button id="save" class="primary">Сохранить</button>
+  <div id="smsg" class="msg"></div>
+  <p class="hint">Сервер: <code>python server/server.py</code>. Если что-то перестало качаться — <code>pip install -U yt-dlp</code>.</p>
+</section>
+</main>
+<script src="popup.js"></script>
+</body></html>
