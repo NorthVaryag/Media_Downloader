@@ -75,11 +75,7 @@
   .toast{position:absolute;display:none;white-space:normal;width:280px;padding:8px 12px;border-radius:8px;
     background:var(--menu);border:1px solid #e5484d;color:var(--tx);font:13px/1.35 var(--font);box-shadow:var(--sh)}
   .toast.on{display:block}
-  .float .toast{bottom:50px;right:0}.short .toast{top:56px;left:0}
-  .nk-ym-download{display:inline-flex;align-items:center;justify-content:center;margin-left:10px;padding:5px 10px;
-    border:1px solid rgba(255,255,255,.2);border-radius:8px;background:#292929;color:#fff;font:500 12px/1.2 Arial,sans-serif;
-    cursor:pointer;white-space:nowrap;vertical-align:middle}
-  .nk-ym-download:hover{background:#444}.nk-ym-download:disabled{opacity:.65;cursor:default}`;
+  .float .toast{bottom:50px;right:0}.short .toast{top:56px;left:0}`;
 
   const ICON = '<svg viewBox="0 0 24 24"><path d="M17 18v1H6v-1h11zm-.5-6.6-.7-.7-3.8 3.7V4h-1v10.4l-3.8-3.8-.7.7 5 5 5-5z"/></svg>';
   const ITEMS = [
@@ -145,6 +141,12 @@
       place(ui.menu);
       if (kind === "short") ui.wrap.classList.toggle("left", el.getBoundingClientRect().right + 270 > innerWidth);
       ui.wrap.classList.toggle("open");
+      if (kind === "short" && ui.wrap.classList.contains("open")) {
+        ui.menu.style.transform = "translateY(-50%)";
+        const m = ui.menu.getBoundingClientRect();
+        const dy = m.top < 8 ? 8 - m.top : m.bottom > innerHeight - 8 ? innerHeight - 8 - m.bottom : 0;
+        if (dy) ui.menu.style.transform = `translateY(calc(-50% + ${dy}px))`;
+      }
     });
 
     const onDoc = (e) => {
@@ -204,48 +206,136 @@
     };
   }
 
-  // Отдельная кнопка скачивания у каждой строки трека Яндекс Музыки.
-  const ymButtons = new Map();
+  // ---------- Яндекс Музыка: аккуратная кнопка скачивания у каждого трека ----------
+  // Кнопки живут в DOM страницы (не в shadow), поэтому стили вставляем в <head>.
+  const YM_CSS = `
+  .nk-ym-download{--nk-c:rgba(255,255,255,.62);--nk-h:#fff;--nk-bg:rgba(255,255,255,.14);--nk-acc:#ffdb4d;--nk-err:#ff5a5f;
+    position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin:0 6px;padding:0;
+    border:0;border-radius:50%;background:transparent;color:var(--nk-c);cursor:pointer;vertical-align:middle;outline:0;
+    transition:background .15s,color .15s,transform .15s;-webkit-tap-highlight-color:transparent}
+  html[data-nk-theme=light] .nk-ym-download{--nk-c:rgba(0,0,0,.55);--nk-h:#000;--nk-bg:rgba(0,0,0,.09);--nk-acc:#e0a800}
+  .nk-ym-download.nk-abs{position:absolute;right:132px;top:50%;margin:-16px 0 0}
+  .nk-ym-download:hover{background:var(--nk-bg);color:var(--nk-h)}
+  .nk-ym-download:active{transform:scale(.9)}
+  .nk-ym-download:focus-visible{box-shadow:0 0 0 2px var(--nk-acc)}
+  .nk-ym-download svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .nk-ym-download::before{content:"";position:absolute;inset:0;border-radius:50%;opacity:0;transition:opacity .15s;pointer-events:none;
+    background:conic-gradient(var(--nk-acc) calc(var(--p,0)*1%),var(--nk-bg) 0);
+    -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2.5px));
+            mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2.5px))}
+  .nk-ym-download[data-state=wait]::before,.nk-ym-download[data-state=busy]::before{opacity:1}
+  .nk-ym-download[data-state=wait]::before{--p:28;animation:nk-spin .9s linear infinite}
+  .nk-ym-download[data-state=wait],.nk-ym-download[data-state=busy]{color:var(--nk-h);cursor:default}
+  .nk-ym-download[data-state=done]{color:var(--nk-acc)}
+  .nk-ym-download[data-state=err]{color:var(--nk-err)}
+  @keyframes nk-spin{to{transform:rotate(360deg)}}`;
+  const YM_ICONS = {
+    idle: '<svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg>',
+    done: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    err:  '<svg viewBox="0 0 24 24"><path d="M12 6.5v7"/><path d="M12 17.5h.01"/></svg>'
+  };
+  const YM_LIKE = 'button[aria-label*="равится" i],button[title*="равится" i],button[aria-label*="like" i],[data-test-id*="like" i]';
+  const ymBtnOf = new WeakMap();
+
+  function ymStyle() {
+    if (document.getElementById("nk-ym-style") || !document.head) return;
+    const st = document.createElement("style");
+    st.id = "nk-ym-style"; st.textContent = YM_CSS;
+    document.head.appendChild(st);
+  }
+  function ymState(btn, state, p, tip) {
+    if (btn.dataset.state !== state) {
+      btn.dataset.state = state;
+      btn.innerHTML = state === "done" ? YM_ICONS.done : state === "err" ? YM_ICONS.err : YM_ICONS.idle;
+    }
+    btn.style.setProperty("--p", p || 0);
+    btn.title = tip; btn.setAttribute("aria-label", tip);
+  }
+  const ymTrackId = (href) => { const m = /\/album\/(\d+)\/track\/(\d+)/.exec(href || ""); return m ? m[1] + "/" + m[2] : null; };
+  function ymFindLike(root) {
+    for (const b of root.querySelectorAll(YM_LIKE)) {
+      const t = ((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("title") || "") + " " + (b.getAttribute("data-test-id") || "")).toLowerCase();
+      if (/(^|[^а-яё])не нравится|dislike/.test(t)) continue;
+      return b;
+    }
+    return null;
+  }
+  // Поднимаемся от ссылки на трек до строки, в которой есть только этот трек; ищем в ней кнопку «Нравится».
+  function ymLocate(a, id) {
+    let node = a, fallbackRow = null;
+    for (let i = 0; i < 12 && node.parentElement; i++) {
+      node = node.parentElement;
+      if (node === document.body) break;
+      let foreign = false;
+      for (const o of node.querySelectorAll('a[href*="/track/"]')) {
+        const oid = ymTrackId(o.getAttribute("href"));
+        if (oid && oid !== id) { foreign = true; break; }
+      }
+      if (foreign) break;
+      const like = ymFindLike(node);
+      if (like) return { row: node, like };
+      const r = node.getBoundingClientRect();
+      if (r.height >= 36 && r.height <= 120 && r.width > 250) fallbackRow = node;
+    }
+    return { row: fallbackRow, like: null };
+  }
+  function ymMount(btn, a, loc) {
+    if (loc.like) {
+      let n = loc.like;
+      while (n.parentElement && n.parentElement !== loc.row && n.parentElement.children.length === 1) n = n.parentElement;
+      n.parentElement.insertBefore(btn, n);
+    } else if (loc.row) {
+      if (getComputedStyle(loc.row).position === "static") loc.row.style.position = "relative";
+      btn.classList.add("nk-abs"); loc.row.appendChild(btn);
+    } else a.insertAdjacentElement("afterend", btn);
+  }
+  function ymDownload(btn, url) {
+    if (btn.dataset.state === "wait" || btn.dataset.state === "busy") return;
+    ymState(btn, "wait", 0, "Запуск…");
+    chrome.runtime.sendMessage({ type: "download", url, opts: { mode: "audio", afmt: "mp3" } }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.id) {
+        ymState(btn, "err", 0, (res && res.error) || "Не удалось связаться с NorrKald");
+        setTimeout(() => ymState(btn, "idle", 0, "Скачать MP3"), 3500); return;
+      }
+      ymState(btn, "wait", 0, "В очереди…");
+      const timer = setInterval(() => chrome.runtime.sendMessage({ type: "job", id: res.id }, (job) => {
+        if (chrome.runtime.lastError || !job) return;
+        if (job.status === "queued") ymState(btn, "wait", 0, "В очереди…");
+        else if (job.status === "running") {
+          if (job.stage === "processing") ymState(btn, "wait", 0, "Обработка…");
+          else ymState(btn, "busy", Math.round(job.progress || 0), `Скачивание ${Math.round(job.progress || 0)}%`);
+        } else {
+          clearInterval(timer);
+          if (job.status === "done") ymState(btn, "done", 0, "Готово");
+          else ymState(btn, "err", 0, job.error || "Не удалось скачать трек");
+          setTimeout(() => ymState(btn, "idle", 0, "Скачать MP3"), 4000);
+        }
+      }), 1000);
+    });
+  }
   function syncYandexTracks() {
     if (SKIN !== "ym") return;
+    ymStyle();
+    document.documentElement.dataset.nkTheme = isDark() ? "dark" : "light";
     document.querySelectorAll('a[href*="/album/"][href*="/track/"]').forEach((a) => {
+      const known = ymBtnOf.get(a);
+      if (known && known.isConnected) return;
       let u;
       try { u = new URL(a.href, location.origin); } catch (_) { return; }
-      if (!/\/album\/\d+\/track\/\d+/.test(u.pathname)) return;
+      const id = ymTrackId(u.pathname);
+      if (!id) return;
       u.search = ""; u.hash = "";
       const url = u.href;
-      if (ymButtons.has(url) && ymButtons.get(url).isConnected) return;
-      const row = a.closest('[data-testid*="track"], [class*="d-track"], [class*="track__"], tr');
-      const target = row || a.parentElement;
-      if (!target || target.querySelector('.nk-ym-download')) return;
-      const button = document.createElement("button");
-      button.type = "button"; button.className = "nk-ym-download";
-      button.textContent = "↓ Скачать"; button.title = "Скачать этот трек через NorrKald";
-      button.addEventListener("click", (e) => {
-        e.preventDefault(); e.stopPropagation();
-        if (button.disabled) return;
-        button.disabled = true; button.textContent = "Запуск…";
-        chrome.runtime.sendMessage({ type: "download", url, opts: { mode: "audio", afmt: "mp3" } }, (res) => {
-          if (chrome.runtime.lastError || !res || !res.id) {
-            button.disabled = false; button.textContent = "Ошибка";
-            button.title = (res && res.error) || "Не удалось связаться с NorrKald";
-            setTimeout(() => { button.textContent = "↓ Скачать"; }, 3500); return;
-          }
-          button.textContent = "В очереди…";
-          const timer = setInterval(() => chrome.runtime.sendMessage({ type: "job", id: res.id }, (job) => {
-            if (chrome.runtime.lastError || !job) return;
-            if (job.status === "queued") button.textContent = "В очереди…";
-            else if (job.status === "running") button.textContent = job.stage === "processing" ? "Обработка…" : `${Math.round(job.progress || 0)}%`;
-            else {
-              clearInterval(timer); button.disabled = false;
-              button.textContent = job.status === "done" ? "Готово ✓" : "Ошибка";
-              if (job.status !== "done") button.title = job.error || "Не удалось скачать трек";
-              setTimeout(() => { button.textContent = "↓ Скачать"; }, 4000);
-            }
-          }), 1000);
-        });
-      });
-      target.appendChild(button); ymButtons.set(url, button);
+      const loc = ymLocate(a, id);
+      const host = loc.row || a.parentElement;
+      const existing = host && host.querySelector(".nk-ym-download");
+      if (existing) { ymBtnOf.set(a, existing); return; }
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "nk-ym-download";
+      ymState(btn, "idle", 0, "Скачать MP3");
+      btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); ymDownload(btn, url); });
+      ymMount(btn, a, loc);
+      ymBtnOf.set(a, btn);
     });
   }
 
@@ -256,17 +346,60 @@
   const ytBar = () => document.querySelector(
     "ytd-watch-metadata #top-level-buttons-computed, #actions #top-level-buttons-computed, ytd-watch-metadata yt-flexible-actions-view-model");
 
-  function placeShort(el) {
+  // Shorts: ставим кнопку над нативной колонкой действий (лайк, дизлайк, комментарии…),
+  // координаты берём у самих кнопок YouTube — так она не наезжает ни на каком размере окна.
+  function activeReel() {
     let best = null, area = 0;
-    document.querySelectorAll("video").forEach((v) => {
-      const r = v.getBoundingClientRect();
-      const vis = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) * r.width;
+    document.querySelectorAll("ytd-reel-video-renderer").forEach((r) => {
+      const b = r.getBoundingClientRect();
+      const vis = Math.max(0, Math.min(b.bottom, innerHeight) - Math.max(b.top, 0)) *
+                  Math.max(0, Math.min(b.right, innerWidth) - Math.max(b.left, 0));
       if (vis > area) { area = vis; best = r; }
     });
-    if (!best) return;
-    let left = best.right + 10, top = best.top + best.height * 0.46;
-    if (left + 60 > innerWidth) left = best.right - 62;
-    top = Math.max(70, Math.min(top, innerHeight - 140));
+    return best;
+  }
+  function shortsActionRects(reel) {
+    for (const sel of ["#actions", "reel-action-bar-view-model", "#button-bar"]) {
+      const c = reel.querySelector(sel);
+      if (!c) continue;
+      const rs = [];
+      c.querySelectorAll("button, [role=button]").forEach((b) => {
+        const r = b.getBoundingClientRect();
+        if (r.width >= 30 && r.width <= 90 && r.height >= 30 && r.height <= 90 &&
+            r.bottom > 0 && r.top < innerHeight) rs.push(r);
+      });
+      if (rs.length >= 2) return rs;
+    }
+    return null;
+  }
+  let lastPos = "";
+  function placeShort(el) {
+    const reel = activeReel();
+    const rs = reel && shortsActionRects(reel);
+    const H = 70, GAP = 12;                      // высота кнопки с подписью и отступ
+    let left, top;
+    if (rs) {
+      const first = rs.reduce((a, b) => (b.top < a.top ? b : a));
+      const last = rs.reduce((a, b) => (b.bottom > a.bottom ? b : a));
+      left = first.left + first.width / 2 - 24;
+      top = first.top - H - GAP;
+      if (top < 64) top = Math.min(last.bottom + 24 + GAP, innerHeight - H - 8);   // сверху нет места — под колонку
+    } else {
+      let best = null, area = 0;
+      document.querySelectorAll("video").forEach((v) => {
+        const r = v.getBoundingClientRect();
+        const vis = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) * r.width;
+        if (vis > area) { area = vis; best = r; }
+      });
+      if (!best) return;
+      left = best.right + 10; top = best.top + best.height * 0.22;
+      if (left + 60 > innerWidth) left = best.right - 62;
+    }
+    left = Math.max(4, Math.min(left, innerWidth - 56));
+    top = Math.max(64, Math.min(top, innerHeight - H - 8));
+    const pos = Math.round(left) + "," + Math.round(top);
+    if (pos === lastPos) return;
+    lastPos = pos;
     el.style.left = left + "px"; el.style.top = top + "px";
   }
 
@@ -308,5 +441,5 @@
 
   setInterval(sync, 1000);
   setInterval(() => { if (current && current.kind === "short") { try { placeShort(current.el); } catch (e) {} } }, 250);
-  document.addEventListener("yt-navigate-finish", () => { if (current) { current.destroy(); current = null; } sync(); });
+  document.addEventListener("yt-navigate-finish", () => { if (current) { current.destroy(); current = null; } lastPos = ""; sync(); });
 })();

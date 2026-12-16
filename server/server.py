@@ -6,7 +6,7 @@ import yt_dlp
 from yandex_music import Client as YandexClient
 
 HOST, PORT = "127.0.0.1", 8765
-DEFAULT_DIR = Path.home() / "Downloads" / "Media Downloader"
+DEFAULT_DIR = Path.home() / "Downloads" / "NorrKald"
 JOBS = {}
 SLOTS = threading.Semaphore(2)  # одновременных загрузок
 
@@ -129,14 +129,37 @@ def download_yandex_track(job, p):
     folder = Path(p.get("folder") or DEFAULT_DIR).expanduser()
     folder.mkdir(parents=True, exist_ok=True)
     job["folder"] = str(folder)
-    ext = "mp3" if p.get("afmt", "mp3") == "mp3" else p.get("afmt", "mp3")
+    # Do not assume every track offers MP3 320 kbps. Yandex can return
+    # different variants per track/account (for example, MP3 192 only).
+    # Ask the API for the actual variants and select the best full-length
+    # MP3 available; fall back to AAC only if no full MP3 variant exists.
+    variants = track.get_download_info()
+    variants = [v for v in (variants or []) if not getattr(v, "preview", False)]
+    preferred_codec = "mp3" if p.get("afmt", "mp3") == "mp3" else p.get("afmt", "mp3")
+    codec_order = [preferred_codec]
+    if preferred_codec == "mp3":
+        codec_order.append("aac")
+    selected = None
+    for codec in codec_order:
+        candidates = [v for v in variants if (getattr(v, "codec", "") or "").lower() == codec]
+        if candidates:
+            selected = max(candidates, key=lambda v: int(getattr(v, "bitrate_in_kbps", 0) or 0))
+            break
+
+    if selected is None:
+        raise RuntimeError(
+            "Яндекс Музыка не предоставила полный вариант этого трека. "
+            "Проверьте доступность трека и подписку аккаунта."
+        )
+
+    ext = "mp3" if selected.codec == "mp3" else "aac"
     destination = folder / f"{safe_name} [{track_id}].{ext}"
     job["title"] = title
     job["site"] = "YandexMusic"
     job["progress"] = 5
     job["stage"] = "downloading"
-    # The library downloads only what the account is entitled to access.
-    track.download(str(destination), codec=ext, bitrate_in_kbps=320 if ext == "mp3" else 192)
+    # Download the exact variant returned by Yandex instead of forcing 320 kbps.
+    selected.download(str(destination))
     job["progress"] = 100
     job["stage"] = "processing"
 
